@@ -55,6 +55,28 @@ struct EngineTests {
         await #expect(throws: SpeechError.notLoaded) { try await engine.push([0]) }
     }
 
+    /// Prints timings for docs/measurements.md: TINYFLOW_BENCHMARK=1 swift test --filter finalPassTimings
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["TINYFLOW_BENCHMARK"] == "1"))
+    func finalPassTimings() async throws {
+        let bengali = try speak("আজকে সকালে আমি অফিসে যাওয়ার পথে অনেক বৃষ্টি পেয়েছি। ", voice: "Piya")
+        let american = try speak("Please schedule the product meeting for next Monday, and send the notes. ", voice: "Aman")
+        for (language, files, clip) in [(DictationLanguage.banglaMixed, bangla, bengali), (.english, english, american)] {
+            let start = ContinuousClock.now
+            try await engine.load(#require(files))
+            print("BENCH \(language.code) load \((ContinuousClock.now - start) / .milliseconds(1)) ms")
+            for seconds in [10, 60] {
+                let samples = (0..<seconds * 16_000).map { clip[$0 % clip.count] }
+                var times: [Double] = []
+                for _ in 0..<5 {
+                    let start = ContinuousClock.now
+                    _ = try await engine.finalPass(samples, language)
+                    times.append((ContinuousClock.now - start) / .milliseconds(1))
+                }
+                print("BENCH \(language.code) final \(seconds)s: \(times.sorted().map { Int($0) }) ms")
+            }
+        }
+    }
+
     @Test func silentAndTinyInputGivesNoWords() async throws {
         try await engine.load(#require(english))
         for count in [0, 100, 16_000] {
