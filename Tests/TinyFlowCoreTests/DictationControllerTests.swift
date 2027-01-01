@@ -64,10 +64,19 @@ import Testing
         controller.cancel()
     }
 
-    @Test(arguments: [Result<[Word], SpeechError>.success([]), .failure(.badResponse)])
-    func unusableFinalPassFallsBackToLiveText(final: Result<[Word], SpeechError>) async {
+    /// Live recognition can make up a word from silence. The final pass has the last say.
+    @Test func emptyFinalPassMeansNoSpeechDespiteLiveText() async {
         let controller = makeController()
-        await recognizer.set(live: [.partial(open: [word("live")], tail: [])], final: final)
+        await recognizer.set(live: [.partial(open: [word("made up")], tail: [])], final: .success([]))
+        await startRecording(controller)
+        controller.toggle()
+        await eventually("reports no speech") { controller.state == .failed(.noSpeech) }
+        #expect(inserter.inserted == [])
+    }
+
+    @Test func failedFinalPassFallsBackToLiveText() async {
+        let controller = makeController()
+        await recognizer.set(live: [.partial(open: [word("live")], tail: [])], final: .failure(.badResponse))
         await startRecording(controller)
         controller.toggle()
         await eventually("inserts") { controller.state == .idle }
@@ -231,6 +240,27 @@ import Testing
         #expect(controller.state == .idle)
         await eventually("settles") { controller.isSettled }
         #expect(controller.state == .idle)
+    }
+
+    private enum UnloadTrigger { case languageChange, idleTimer }
+
+    /// Both triggers queue work behind the download. Cancel must still reach the download itself.
+    @Test(arguments: [UnloadTrigger.languageChange, .idleTimer])
+    private func downloadCanBeCancelledAfterAnUnloadIsQueued(trigger: UnloadTrigger) async {
+        let models = FakeModels(installed: false)
+        await models.hang()
+        let controller = makeController(
+            models: models, idleUnload: trigger == .idleTimer ? .milliseconds(20) : .seconds(300))
+        controller.toggle()
+        await eventually("offers") { controller.state == .modelMissing(bytes: 1234) }
+        controller.download()
+        await eventually("reports progress") { controller.state == .downloading(0.5) }
+        switch trigger {
+        case .languageChange: controller.language = .english
+        case .idleTimer: try? await Task.sleep(for: .milliseconds(80))
+        }
+        controller.cancel()
+        await eventually("the download ends, so the next dictation can start") { controller.isSettled }
     }
 
     @Test func corruptModelIsRemovedAndOffered() async {

@@ -101,12 +101,14 @@ public actor ModelStore {
         try Task.checkCancellation()
         guard try sha256(of: packed) == asset.sha256 else { throw ModelStoreError.checksumMismatch }
 
-        let unpacked = FileManager.default.temporaryDirectory.appending(path: "TinyFlow-\(UUID()).model")
-        defer { try? FileManager.default.removeItem(at: unpacked) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // A temporary folder on the same volume as the models, which the final move needs.
+        let workspace = try FileManager.default.url(
+            for: .itemReplacementDirectory, in: .userDomainMask, appropriateFor: directory, create: true)
+        defer { try? FileManager.default.removeItem(at: workspace) }
+        let unpacked = workspace.appending(path: asset.name)
         try gunzip(packed, to: unpacked)
         guard size(of: unpacked) == asset.unpackedBytes else { throw ModelStoreError.unpackFailed }
-
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         _ = try FileManager.default.replaceItemAt(location(asset), withItemAt: unpacked)
     }
 

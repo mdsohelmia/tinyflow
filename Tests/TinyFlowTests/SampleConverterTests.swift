@@ -26,6 +26,26 @@ import TinyFlowCore
         #expect((0.475...0.525).contains(peak))
     }
 
+    /// An audio interface can have many channels, with the microphone on any of them.
+    @Test(arguments: [(2, 0), (2, 1), (4, 0), (4, 3), (9, 8)] as [(UInt32, Int)])
+    func hearsAMicrophoneOnAnyChannel(channels: UInt32, active: Int) throws {
+        let layout = try #require(AVAudioChannelLayout(layoutTag: kAudioChannelLayoutTag_DiscreteInOrder | channels))
+        let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channelLayout: layout)
+        let converter = try SampleConverter(from: format)
+        let recording = RecordingBuffer()
+        let input = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 48_000))
+        input.frameLength = 48_000
+        for index in 0..<48_000 {
+            for channel in 0..<Int(channels) {
+                input.floatChannelData![channel][index] =
+                    channel == active ? 0.5 * sin(2 * Float.pi * 440 * Float(index) / 48_000) : 0
+            }
+        }
+        #expect(converter.convert(input, into: recording))
+        let peak = try #require(recording.samples(from: 0).map(abs).max())
+        #expect(abs(peak * Float(channels) - 0.5) < 0.025)
+    }
+
     @Test func reportsAFullRecording() throws {
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
         let converter = try SampleConverter(from: format)

@@ -8,6 +8,7 @@ actor MicrophoneCapture: AudioCapturing {
         let buffer: RecordingBuffer
         let events: AsyncStream<CaptureEvent>.Continuation
         let observer: any NSObjectProtocol
+        let restartsLeft: Int
     }
 
     private var running: Running?
@@ -32,7 +33,7 @@ actor MicrophoneCapture: AudioCapturing {
         stop()
         let (stream, events) = AsyncStream.makeStream(of: CaptureEvent.self, bufferingPolicy: .bufferingNewest(1))
         do {
-            try startEngine(buffer, events)
+            try startEngine(buffer, events, restartsLeft: 2)
         } catch {
             events.finish()
             throw error
@@ -49,7 +50,9 @@ actor MicrophoneCapture: AudioCapturing {
         running.events.finish()
     }
 
-    private func startEngine(_ buffer: RecordingBuffer, _ events: AsyncStream<CaptureEvent>.Continuation) throws {
+    private func startEngine(
+        _ buffer: RecordingBuffer, _ events: AsyncStream<CaptureEvent>.Continuation, restartsLeft: Int
+    ) throws {
         // A new engine each time always sees the current default device and its format.
         let engine = AVAudioEngine()
         let input = engine.inputNode
@@ -58,18 +61,21 @@ actor MicrophoneCapture: AudioCapturing {
         let converter = try SampleConverter(from: format)
         input.installTap(
             onBus: 0, bufferSize: 1024, format: format, block: Self.tap(converter, into: buffer, events))
-        do {
-            try engine.start()
-        } catch {
-            input.removeTap(onBus: 0)
-            throw error
-        }
+        // Observed before starting, because opening a headset's microphone can itself cause the change.
         let observer = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
         ) { [weak self] _ in
             Task { await self?.configurationChanged() }
         }
-        running = Running(engine: engine, buffer: buffer, events: events, observer: observer)
+        do {
+            try engine.start()
+        } catch {
+            NotificationCenter.default.removeObserver(observer)
+            input.removeTap(onBus: 0)
+            throw error
+        }
+        running = Running(
+            engine: engine, buffer: buffer, events: events, observer: observer, restartsLeft: restartsLeft)
     }
 
     private func configurationChanged() {
@@ -78,8 +84,9 @@ actor MicrophoneCapture: AudioCapturing {
         NotificationCenter.default.removeObserver(previous.observer)
         previous.engine.inputNode.removeTap(onBus: 0)
         previous.engine.stop()
-        if previous.buffer.count < Self.settlingSamples,
-            (try? startEngine(previous.buffer, previous.events)) != nil { return }
+        if previous.restartsLeft > 0, previous.buffer.count < Self.settlingSamples,
+            (try? startEngine(previous.buffer, previous.events, restartsLeft: previous.restartsLeft - 1)) != nil
+        { return }
         previous.events.yield(.interrupted)
         previous.events.finish()
     }

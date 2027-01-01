@@ -32,7 +32,9 @@ import os
     private let idleUnload: Duration
 
     @ObservationIgnored private var currentID = 0
-    @ObservationIgnored private var currentWork: Task<Void, Never>?
+    /// The end of the queue. It may be an unload, so it is not what `cancel` stops.
+    @ObservationIgnored private var lastWork: Task<Void, Never>?
+    @ObservationIgnored private var cancellableWork: Task<Void, Never>?
     @ObservationIgnored private var pendingWork = 0
     @ObservationIgnored private var unloadTimer: Task<Void, Never>?
     @ObservationIgnored private var metrics = DictationMetrics()
@@ -67,7 +69,7 @@ import os
         switch state {
         case .recording, .finalizing, .downloading:
             currentID += 1
-            currentWork?.cancel()
+            cancellableWork?.cancel()
             state = .idle
             scheduleUnload()
         default: break
@@ -96,7 +98,7 @@ import os
         let id = currentID
         let language = language
         state = .downloading(0)
-        enqueue { [self] in
+        cancellableWork = enqueue { [self] in
             do {
                 try await models.download(for: language) { fraction in
                     Task { @MainActor in self.downloadAdvanced(to: fraction, id: id) }
@@ -124,10 +126,11 @@ import os
         transcript = TranscriptAssembler()
         level = 0
         recordingStarted = .now
-        metrics = DictationMetrics()
+        let metrics = DictationMetrics()
+        self.metrics = metrics
         state = .recording
-        enqueue { [self] in
-            await run(id, language)
+        cancellableWork = enqueue { [self] in
+            await run(id, language, metrics)
             scheduleUnload()
         }
     }
@@ -139,7 +142,7 @@ import os
         Task { await capture.stop() }
     }
 
-    private func run(_ id: Int, _ language: DictationLanguage) async {
+    private func run(_ id: Int, _ language: DictationLanguage, _ metrics: DictationMetrics) async {
         guard isCurrent(id) else { return }
         guard let files = await models.files(for: language) else {
             finish(id, .modelMissing(bytes: await models.missingDownloadBytes(for: language)))
@@ -163,7 +166,9 @@ import os
             try await recognizer.load(files)
             try await recognizer.startLive(language)
         }
-        let outcome = await recognize(id, language, buffer, loading)
+        let outcome = await recognize(id, language, buffer, loading, metrics)
+
+        metrics.firstAudio(at: buffer.firstAudio)
 
         // Runs however the dictation ended. Loading comes first, or it could start a session after the cleanup.
         await capture.stop()
@@ -173,7 +178,7 @@ import os
 
         switch outcome {
         case .text(let text):
-            await deliver(text, id)
+            await deliver(text, id, metrics)
         case .unusableModel:
             isModelLoaded = false
             await models.removeFiles(for: language)
@@ -201,7 +206,8 @@ import os
     }
 
     private func recognize(
-        _ id: Int, _ language: DictationLanguage, _ buffer: RecordingBuffer, _ loading: Task<Void, any Error>
+        _ id: Int, _ language: DictationLanguage, _ buffer: RecordingBuffer, _ loading: Task<Void, any Error>,
+        _ metrics: DictationMetrics
     ) async -> Outcome {
         let events: AsyncStream<CaptureEvent>
         do {
@@ -228,7 +234,6 @@ import os
 
         var position = 0
         for await _ in events {
-            metrics.heardAudio()
             guard isCurrent(id) else { return .cancelled }
             level = buffer.level
             position = await showLiveText(id, buffer, from: position)
@@ -248,11 +253,13 @@ import os
         let samples = buffer.takeAll()
         metrics.audioSeconds = Double(samples.count) / 16_000
         let finalTime = metrics.begin("finalPass")
-        let words = (try? await recognizer.finalPass(samples, language)) ?? []
+        let words = try? await recognizer.finalPass(samples, language)
         metrics.end(finalTime)
         guard isCurrent(id) else { return .cancelled }
 
-        let text = words.isEmpty ? transcript.text : TranscriptAssembler.join(words)
+        // Live text stands in only when the pass fails. Live recognition can make up words from silence, so a pass
+        // that finds no words means there was no speech.
+        let text = words.map(TranscriptAssembler.join) ?? transcript.text
         return text.isEmpty ? .failed(.noSpeech) : .text(text)
     }
 
@@ -264,7 +271,7 @@ import os
         return position + samples.count
     }
 
-    private func deliver(_ text: String, _ id: Int) async {
+    private func deliver(_ text: String, _ id: Int, _ metrics: DictationMetrics) async {
         guard isCurrent(id) else { return }
         state = .inserting
         let result = await inserter.insert(text)
@@ -287,14 +294,17 @@ import os
         if isCurrent(id) { state = newState }
     }
 
-    private func enqueue(_ work: @escaping @MainActor () async -> Void) {
-        let previous = currentWork
+    @discardableResult
+    private func enqueue(_ work: @escaping @MainActor () async -> Void) -> Task<Void, Never> {
+        let previous = lastWork
         pendingWork += 1
-        currentWork = Task {
+        let task = Task {
             await previous?.value
             await work()
             pendingWork -= 1
         }
+        lastWork = task
+        return task
     }
 
     // MARK: Memory

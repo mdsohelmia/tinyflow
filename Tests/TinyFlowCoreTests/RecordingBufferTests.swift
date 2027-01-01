@@ -25,6 +25,15 @@ import Testing
         #expect(buffer.count == 0)
     }
 
+    @Test func remembersWhenAudioFirstArrived() throws {
+        let buffer = RecordingBuffer()
+        #expect(buffer.firstAudio == nil)
+        _ = append([1], to: buffer)
+        let first = try #require(buffer.firstAudio)
+        _ = append([1], to: buffer)
+        #expect(buffer.firstAudio == first)
+    }
+
     @Test func levelIsTheLoudnessOfTheLatestAudio() {
         let buffer = RecordingBuffer()
         _ = append([0.5, -0.5], to: buffer)

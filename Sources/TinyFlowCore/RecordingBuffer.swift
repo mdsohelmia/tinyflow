@@ -5,6 +5,7 @@ public final class RecordingBuffer: Sendable {
     private struct Storage {
         var samples: [Float] = []
         var level: Float = 0
+        var firstAudio: ContinuousClock.Instant?
     }
 
     private let storage = OSAllocatedUnfairLock(initialState: Storage())
@@ -26,6 +27,7 @@ public final class RecordingBuffer: Sendable {
         // `samples` is only read while this call runs.
         return storage.withLockUnchecked { storage in
             storage.level = level
+            if storage.firstAudio == nil { storage.firstAudio = .now }
             let fitting = samples.prefix(capacity - storage.samples.count)
             let needed = storage.samples.count + fitting.count
             if needed > storage.samples.capacity {
@@ -51,6 +53,9 @@ public final class RecordingBuffer: Sendable {
     public func clear() {
         storage.withLock { $0 = Storage() }
     }
+
+    /// When the microphone delivered its first audio.
+    public var firstAudio: ContinuousClock.Instant? { storage.withLock { $0.firstAudio } }
 
     public var count: Int { storage.withLock { $0.samples.count } }
 

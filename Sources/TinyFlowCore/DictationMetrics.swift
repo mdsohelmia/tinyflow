@@ -13,10 +13,8 @@ import os
 
     var audioSeconds = 0.0
     private var milliseconds: [String: Double] = [:]
-    private var firstAudio: Interval?
+    private let started = ContinuousClock.now
     private var stopToInserted: Interval?
-
-    init() { firstAudio = begin("shortcutToFirstAudio") }
 
     func begin(_ name: StaticString) -> Interval {
         Interval(name: name, start: .now, state: Self.signposter.beginInterval(name))
@@ -27,9 +25,9 @@ import os
         milliseconds["\(interval.name)"] = (ContinuousClock.now - interval.start) / .milliseconds(1)
     }
 
-    func heardAudio() {
-        if let firstAudio { end(firstAudio) }
-        firstAudio = nil
+    /// Takes the time from the buffer. The controller reads audio later, once the model is loaded.
+    func firstAudio(at instant: ContinuousClock.Instant?) {
+        if let instant { milliseconds["shortcutToFirstAudio"] = (instant - started) / .milliseconds(1) }
     }
 
     func stopped() { stopToInserted = begin("stopToInserted") }

@@ -125,8 +125,8 @@ inserted) and `failed` (message shown in the HUD).
 - Thread count is the number of performance cores (`hw.perflevel0.physicalcpu`).
 - Live: committed words are appended; each `partial` replaces the previous one; `replace` replaces everything.
 - On stop, finish the live session, then run the file pass with the default beam over the whole buffer.
-- If the final pass fails or returns nothing, use the live text. If both are empty, show "No speech heard" and insert
-  nothing.
+- If the final pass fails, use the live text. If it succeeds but finds no words, show "No speech heard" and insert
+  nothing. (Changed during the build: the Bangla live session makes up "তাই" from silence.)
 
 ### Language
 
