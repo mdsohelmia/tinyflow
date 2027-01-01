@@ -83,9 +83,9 @@ public actor ModelStore {
         progress(1)
     }
 
-    /// Removes a recognizer that turned out to be unusable, so it can be downloaded again.
-    public func removeRecognizer(for language: DictationLanguage) {
-        try? FileManager.default.removeItem(at: location(assets(language)[0]))
+    /// Removes files that could not be loaded, so they can be downloaded again. Any of them may be the bad one.
+    public func removeFiles(for language: DictationLanguage) {
+        for asset in assets(language) { try? FileManager.default.removeItem(at: location(asset)) }
     }
 
     private func install(_ asset: ModelAsset, progress: @escaping @Sendable (Int64) -> Void) async throws {

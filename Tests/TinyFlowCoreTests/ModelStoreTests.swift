@@ -65,12 +65,12 @@ import zlib
         #expect(installedNames() == [])
     }
 
-    @Test func removingARecognizerKeepsTheVAD() async throws {
+    @Test func removedFilesAreDownloadedAgain() async throws {
         let store = makeStore(FakeDownloader())
         try await store.download(for: .banglaMixed) { _ in }
-        await store.removeRecognizer(for: .banglaMixed)
+        await store.removeFiles(for: .banglaMixed)
         #expect(await store.files(for: .banglaMixed) == nil)
-        #expect(installedNames() == ["vad.test"])
+        #expect(installedNames() == [])
     }
 
     @Test func manifestMatchesSpec() {
