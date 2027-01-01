@@ -48,7 +48,7 @@ import Testing
         #expect(controller.state == .finalizing)
         await eventually("returns to idle") { controller.state == .idle }
         #expect(inserter.inserted == ["Hello."])
-        #expect(controller.copyableText == "Hello.")
+        #expect(controller.lastText == "Hello.")
         #expect(await recognizer.finalInputs.map(\.samples) == [[0.1, 0.2]])
         #expect(await capture.buffer?.count == 0)
         #expect(await !capture.isRunning)
@@ -152,7 +152,7 @@ import Testing
         await eventually("settles") { controller.isSettled }
         #expect(inserter.inserted == [])
         #expect(controller.state == .idle)
-        #expect(controller.copyableText == nil)
+        #expect(controller.lastText == nil)
     }
 
     @Test(arguments: [CaptureEvent.full, .interrupted])
@@ -177,7 +177,7 @@ import Testing
 
     // MARK: Things that go wrong
 
-    @Test(arguments: [(CaptureError.noInputDevice, DictationFailure.noInputDevice), (.conversionUnavailable, .engine)])
+    @Test(arguments: [(CaptureError.noInputDevice, DictationFailure.noInputDevice), (.conversionUnavailable, .microphoneFailed)])
     func captureThatCannotStartFails(error: CaptureError, failure: DictationFailure) async {
         let controller = makeController()
         await capture.set(startError: error)
@@ -275,18 +275,20 @@ import Testing
 
     // MARK: Held text
 
-    @Test func heldTextIsNotLost() async {
+    @Test func heldTextIsKeptApartFromTheLastDictation() async {
         let controller = makeController()
         await dictate(controller, "A", .held(.targetChanged))
         #expect(controller.state == .holding(.targetChanged))
+        #expect(controller.heldText == "A")
         await dictate(controller, "B", .held(.unsupported))
-        #expect(controller.copyableText == "A\nB")
+        #expect(controller.heldText == "A\nB")
+        #expect(controller.lastText == "B")
         await dictate(controller, "C", .inserted)
-        #expect(controller.copyableText == "A\nB")
-        controller.markCopied()
-        #expect(controller.copyableText == "A\nB")
-        await dictate(controller, "D", .inserted)
-        #expect(controller.copyableText == "D")
+        #expect(controller.lastText == "C")
+        #expect(controller.heldText == "A\nB")
+        controller.discardHeldText()
+        #expect(controller.heldText == nil)
+        #expect(controller.lastText == "C")
     }
 
     @Test func cancellingAfterHoldKeepsHeldText() async {
@@ -294,7 +296,7 @@ import Testing
         await dictate(controller, "A", .held(.noAccessibility))
         await startRecording(controller)
         controller.cancel()
-        #expect(controller.copyableText == "A")
+        #expect(controller.heldText == "A")
     }
 
     // MARK: Language and memory
@@ -304,9 +306,11 @@ import Testing
         await recognizer.set(final: .success([word("x")]))
         await startRecording(controller)
         controller.language = .english
+        #expect(controller.activeLanguage == .banglaMixed)
         controller.toggle()
         await eventually("finishes") { controller.state == .idle }
         await startRecording(controller)
+        #expect(controller.activeLanguage == .english)
         controller.toggle()
         await eventually("finishes again") { inserter.inserted.count == 2 }
         #expect(await recognizer.finalInputs.map(\.language) == [.banglaMixed, .english])

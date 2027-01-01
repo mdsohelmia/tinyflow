@@ -20,10 +20,13 @@ import os
         didSet { if language != oldValue { languageChanged() } }
     }
 
-    /// Text that could not be inserted and has not been copied yet, or else the last finished text.
-    public var copyableText: String? { heldText ?? lastText }
-    private var heldText: String?
-    private var lastText: String?
+    /// The language of the current or latest dictation.
+    public private(set) var activeLanguage = DictationLanguage.banglaMixed
+
+    /// The newest finished text, inserted or not.
+    public private(set) var lastText: String?
+    /// Everything that could not be inserted since it was last copied.
+    public private(set) var heldText: String?
 
     private let recognizer: any SpeechRecognizing
     private let capture: any AudioCapturing
@@ -76,7 +79,7 @@ import os
         }
     }
 
-    /// Dismisses a message. Held text stays available in `copyableText`.
+    /// Dismisses a message. Held text stays available in `heldText`.
     public func close() {
         switch state {
         case .holding, .failed, .modelMissing: state = .idle
@@ -84,8 +87,8 @@ import os
         }
     }
 
-    public func markCopied() {
-        lastText = copyableText
+    /// Call once the held text has been copied.
+    public func discardHeldText() {
         heldText = nil
     }
 
@@ -123,6 +126,7 @@ import os
         currentID += 1
         let id = currentID
         let language = language
+        activeLanguage = language
         transcript = TranscriptAssembler()
         level = 0
         recordingStarted = .now
@@ -215,7 +219,7 @@ import os
         } catch CaptureError.noInputDevice {
             return .failed(.noInputDevice)
         } catch {
-            return .failed(.engine)
+            return .failed(.microphoneFailed)
         }
         guard isCurrent(id) else { return .cancelled }
         // The user may have stopped before capture was running.
@@ -276,9 +280,9 @@ import os
         state = .inserting
         let result = await inserter.insert(text)
         metrics.delivered()
+        lastText = text
         switch result {
         case .inserted:
-            lastText = text
             finish(id, .idle)
         case .held(let reason):
             heldText = heldText.map { "\($0)\n\(text)" } ?? text

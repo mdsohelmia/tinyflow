@@ -21,6 +21,7 @@ enum HUDText {
         case .noSpeech: "No speech heard."
         case .noInputDevice: "No microphone found."
         case .microphoneDenied: "TinyFlow needs microphone access."
+        case .microphoneFailed: "The microphone could not start. Try again."
         case .downloadFailed: "The download failed. Try again."
         case .engine: "Speech recognition failed."
         }

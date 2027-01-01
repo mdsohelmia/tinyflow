@@ -44,7 +44,7 @@ public enum InsertionResult: Equatable, Sendable { case inserted, held(HoldReaso
     func insert(_ text: String) async -> InsertionResult
 }
 
-public enum DictationFailure: Sendable { case microphoneDenied, noInputDevice, noSpeech, downloadFailed, engine }
+public enum DictationFailure: Sendable { case microphoneDenied, microphoneFailed, noInputDevice, noSpeech, downloadFailed, engine }
 
 public enum DictationState: Equatable, Sendable {
     case idle

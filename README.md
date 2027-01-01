@@ -32,7 +32,7 @@ installed, either by the app or with `TINYFLOW_NETWORK_TESTS=1 swift test --filt
 - Choose **Bangla / mixed** or **English** in the menu bar. Each needs one download of about 35 to 38 MB.
 - A recording stops by itself after 10 minutes.
 - If you switch to another window or field before the text is ready, TinyFlow keeps it instead of inserting it. Copy it from
-  the panel, or with Copy Last Dictation in the menu.
+  the panel, or later with Copy Text That Wasn't Inserted in the menu.
 
 ## Permissions
 

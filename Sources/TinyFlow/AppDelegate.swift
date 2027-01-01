@@ -32,7 +32,7 @@ import os
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        panel = HUDPanel(content: HUDView(controller: controller, copy: { [weak self] in self?.copyText() }))
+        panel = HUDPanel(content: HUDView(controller: controller, copy: { [weak self] in self?.copyHeldText() }))
         shortcut = HotKey(keyCode: UInt32(kVK_Space), modifiers: UInt32(optionKey)) { [weak self] in
             self?.shortcutPressed()
         }
@@ -53,12 +53,19 @@ import os
         refreshStatus()
     }
 
-    func copyText() {
-        guard let text = controller.copyableText else { return }
+    func copyLastText() {
+        if let text = controller.lastText { copy(text) }
+    }
+
+    func copyHeldText() {
+        guard let text = controller.heldText, copy(text) else { return }
+        controller.discardHeldText()
+        if case .holding = controller.state { controller.close() }
+    }
+
+    @discardableResult private func copy(_ text: String) -> Bool {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        controller.markCopied()
-        controller.close()
+        return NSPasteboard.general.setString(text, forType: .string)
     }
 
     private func shortcutPressed() {

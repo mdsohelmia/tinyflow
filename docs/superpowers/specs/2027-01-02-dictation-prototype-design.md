@@ -102,10 +102,10 @@ about 2 GB. The built framework is not committed.
 inserted) and `failed` (message shown in the HUD).
 
 - Option+Space in `idle`, `holding` or `failed` starts a recording.
-- The last final text is kept in memory until the next final text replaces it or the app quits, whether or not it was
-  inserted. "Copy Last Dictation" in the menu copies it. Starting a new dictation from `holding`, or cancelling that new
-  one, does not lose the held text. While held text has not been copied, a new held text is added below it instead of
-  replacing it.
+- The newest final text, inserted or not, stays in memory until the next one or until the app quits. "Copy Last
+  Dictation" in the menu copies it.
+- Held text is kept separately until it is copied or the app quits. New held text is added below it. Starting or
+  cancelling another dictation does not lose it. "Copy Text That Wasn't Inserted" appears in the menu while there is any.
 - Option+Space in `recording` stops and finalizes. In `finalizing` and `inserting` it is ignored.
 - Esc or the HUD's Cancel button during `recording` or `finalizing` discards everything and inserts nothing. Esc is
   claimed only during those states. In `holding` and `failed`, the HUD has a Close button.
@@ -167,7 +167,7 @@ A floating panel near the bottom centre of the active screen. It never takes key
 Words that may still change are dimmed. Long text shows its most recent lines. `holding` shows the text with Copy and
 Close buttons.
 
-The menu bar menu has: Start/Stop Dictation, the two languages, model status, Copy Last Dictation, Accessibility status, Quit.
+The menu bar menu has: Start/Stop Dictation, the two languages, model status, Copy Last Dictation, Copy Text That Wasn't Inserted (when there is any), Accessibility status, Quit.
 
 ### Inserting text
 

@@ -22,7 +22,10 @@ struct MenuView: View {
         .pickerStyle(.inline)
         Text("Speech model: \(modelStatus)")
         Divider()
-        Button("Copy Last Dictation", action: app.copyText).disabled(controller.copyableText == nil)
+        Button("Copy Last Dictation", action: app.copyLastText).disabled(controller.lastText == nil)
+        if controller.heldText != nil {
+            Button("Copy Text That Wasn't Inserted", action: app.copyHeldText)
+        }
         if app.isAccessibilityTrusted {
             Text("Accessibility: On")
         } else {

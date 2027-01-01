@@ -26,7 +26,7 @@ struct HUDView: View {
                 HStack(spacing: 10) {
                     status
                     Spacer()
-                    Text(controller.language.displayName).foregroundStyle(.secondary)
+                    Text(controller.activeLanguage.displayName).foregroundStyle(.secondary)
                     Button("Cancel", action: controller.cancel).disabled(controller.state == .inserting)
                 }
                 if !controller.transcript.text.isEmpty { RecentLines(text: liveText) }
@@ -52,7 +52,7 @@ struct HUDView: View {
                     if reason == .noAccessibility { Button("Open Settings", action: SystemSettings.openAccessibility) }
                     Button("Copy", action: copy)
                 }
-                RecentLines(text: AttributedString(controller.copyableText ?? ""))
+                RecentLines(text: AttributedString(controller.heldText ?? ""))
             }
         case .failed(let failure):
             row(HUDText.message(failure)) {
